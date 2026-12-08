@@ -19,6 +19,7 @@ CryoMatrix is Team 02’s genomic specimen repository and cold-chain telemetry l
 | Storage map | Lab zone → dewar → rack → cryobox → slot, including vacancies and the vial occupying each coordinate |
 | Chain of custody | Researcher clearance, protocol approval, append-only movement history, checkout, transfer, return, and historical disposal records |
 | Thermal telemetry | Stored readings, dewar-specific limits, excursion detection, and automatic quarantine of currently viable vials |
+| Clinical protocols | Full CRUD on `CLINICAL_PROTOCOL`: create, edit code and approval status, delete protocols no custody record references |
 | Consent view | Birth year, biological sex, and consent status from the de-identified view; donor names and IDs are excluded from the UI data |
 | SQL workbench | Write and run custom SQL, explore schema definitions, inspect result grids and database errors, and run the six-check integrity report |
 
@@ -36,6 +37,19 @@ The clean starting state has **24 specimens, 21 occupied slots out of 30, four d
 | 4:25–5:00 | Open **Developer → SQL workbench**. Run **Specimen inventory**, edit the query, then load **Integrity report**. Use **Test slot uniqueness** to show an actual constraint rejection. |
 
 The ice-blue workspace groups inventory and storage. Mint highlights available actions and viable records. Quarantine uses amber plus a text label. The shared barcode opens the same specimen record from search results, storage, consent, or custody.
+
+## CRUD demonstration (XAMPP)
+
+Run these from `http://localhost/cryomatrix/xampp/` so every change goes to MySQL. Show each result in phpMyAdmin or the SQL workbench afterwards.
+
+| Operation | Where in the UI | SQL that runs |
+| --- | --- | --- |
+| **Create** | Clinical protocols → New protocol; Specimen registry → Register vial; Thermal telemetry → Record reading | `INSERT INTO CLINICAL_PROTOCOL`; `INSERT INTO SPECIMEN` + subtype + `CALL sp_log_custody(…,'DEPOSIT')`; `INSERT INTO TEMPERATURE_LOG` |
+| **Read** | Every screen loads from the database on open | `SELECT` from `vw_deidentified_specimens`, `DEWAR`, `STORAGE_SLOT`, `RESEARCHER`, `CLINICAL_PROTOCOL`, `CUSTODY_LOG`, `TEMPERATURE_LOG` |
+| **Update** | Clinical protocols → Edit; vial → Record custody action (check-out, transfer, return) | `UPDATE CLINICAL_PROTOCOL SET protocol_code=?, approval_status=?`; the custody trigger updates `SPECIMEN.slot_id` and `freeze_thaw_count` |
+| **Delete** | Clinical protocols → Delete (unused protocol); vial → Record custody action → Disposal | `DELETE FROM CLINICAL_PROTOCOL`; `DISPOSE` marks the vial `DISCARDED` and frees its slot |
+
+Suggested order: create `IRB-2026-DEMO-001` as Under review, edit it to Approved, use it for a vial check-out (its Delete button now disables because a custody record references it), then create and delete a second protocol. Finish by disposing a vial and showing it as Discarded.
 
 ## SQL workbench
 

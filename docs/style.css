@@ -1345,3 +1345,44 @@ dialog::backdrop {
     display: none;
   }
 }
+.approved {
+  color: #216d5d;
+  background: #ddf2e9;
+}
+.under_review {
+  color: #886822;
+  background: #fff3c9;
+}
+.suspended,
+.expired {
+  color: #685476;
+  background: #f0eaf3;
+}
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.row-actions .btn {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+.btn.danger {
+  color: #a1382b;
+  border-color: #e8c4bd;
+}
+.btn.danger:hover {
+  background: #fbeeeb;
+}
+.btn.danger.solid {
+  background: #b3412f;
+  border-color: #b3412f;
+  color: white;
+}
+.btn.danger.solid:hover {
+  background: #96331f;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
