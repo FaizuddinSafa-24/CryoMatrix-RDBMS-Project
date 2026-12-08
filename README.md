@@ -69,12 +69,12 @@ Open **Developer → SQL workbench**. Type your SQL or choose an example. Click 
 
 ## Team and course
 
-| Member | Proposal role |
-| --- | --- |
-| Parthib Sikder | Lead Database Architect & Backend Developer |
-| Faizuddin Safa | Conceptual Data Modeler & SQL Query Engineer |
-| Moumita Haider Oishe | Frontend UI/UX & Dashboard Developer |
-| Tasnim Nishat | Data Integrity, QA & Documentation Lead |
+| Member | Student ID | Proposal role |
+| --- | --- | --- |
+| Parthib Sikder | 2523550042 | Lead Database Architect & Backend Developer |
+| Faizuddin Safa | 2523028642 | Conceptual Data Modeler & SQL Query Engineer |
+| Moumita Haider Oishe | 2512709642 | Frontend UI/UX & Dashboard Developer |
+| Tasnim Nishat | 2513765042 | Data Integrity, QA & Documentation Lead |
 
 North South University, Department of Electrical and Computer Engineering. CSE311L, Database Management System Lab, Section 04, Fall 2026. Faculty: Rifat Ahmed Hassan (RIH). Lab instructor: Md. Amanullah Shah.
 
