@@ -50,23 +50,29 @@ The public demo is immediately usable from `docs/index.html`. For the MySQL demo
 
 ## Enable the developer SQL workbench
 
-For the local academic sample, use a separate MariaDB account for typed SQL. This lets the ordinary custody and telemetry forms retain their normal role checks. In phpMyAdmin, substitute a local password and run the following.
+For the local academic sample, use a separate MariaDB account for typed SQL. It can perform SQL CRUD without sharing the application account. In phpMyAdmin, substitute a local password and run the following.
 
 ```sql
 CREATE USER 'cryo_inspect'@'localhost' IDENTIFIED BY 'replace-with-inspection-password';
-GRANT SELECT ON cryo_biobank.* TO 'cryo_inspect'@'localhost';
-GRANT EXECUTE ON PROCEDURE cryo_biobank.sp_data_integrity_report TO 'cryo_inspect'@'localhost';
-GRANT EXECUTE ON PROCEDURE cryo_biobank.sp_specimen_history TO 'cryo_inspect'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON cryo_biobank.* TO 'cryo_inspect'@'localhost';
 ```
 
-Put these three settings inside the Apache directory block above. Restart Apache and open **Developer → SQL workbench** as the named developer.
+Put these settings inside the Apache directory block above. `CRYO_SQL_DEVELOPER` is the Basic Auth login name created in step 4, while `CRYO_SQL_PASSWORD` is its login password. The `CRYO_SQL_DB_*` values are the separate database account. Restart Apache and open **Developer → SQL workbench**.
 
 ```apache
 SetEnv CRYO_SQL_DEVELOPER "cryo-1"
-SetEnv CRYO_SQL_USER "cryo_inspect"
-SetEnv CRYO_SQL_PASSWORD "replace-with-inspection-password"
+SetEnv CRYO_SQL_DB_USER "cryo_inspect"
+SetEnv CRYO_SQL_DB_PASSWORD "replace-with-inspection-password"
 ```
 
 Try `SHOW CREATE TABLE SPECIMEN;`, `CALL sp_specimen_history('VB-DNA-0008');`, or `CALL sp_data_integrity_report();`. The schema explorer lists objects visible to the SQL account. MariaDB restricts trigger and routine definitions according to database privileges. The **SQL source** link opens all original definitions.
 
-The example grants allow inspection and those two reporting procedures. For an in-class write test in an expendable local copy, grant only the needed operation, e.g. `GRANT INSERT ON cryo_biobank.TEMPERATURE_LOG TO 'cryo_inspect'@'localhost';`. A new out-of-range reading fires the original quarantine trigger and changes the local sample. The browser SQL sandbox also supports writes and can be reset directly. Each MariaDB Run uses a new connection, so session variables and open transactions do not carry over between runs. Reload the operational dashboard after changing its database from the SQL editor.
+The SQL workbench requires Basic Auth and uses a database account with CRUD permissions, but not schema-administration privileges. Direct SQL can bypass application workflow checks; use only the academic sample database. A new out-of-range temperature reading still fires the database quarantine trigger. The browser SQL sandbox also supports writes and can be reset directly. Each SQL Run uses a new connection, so session variables and open transactions do not carry over between runs. Reload the operational dashboard after changing its database from the SQL editor.
+
+## Railway deployment
+
+Attach a Railway MySQL service to the PHP app. In the app service's Variables, use Railway's variable-reference picker to map `CRYO_DB_HOST`, `CRYO_DB_PORT`, `CRYO_DB_NAME`, `CRYO_DB_USER`, and `CRYO_DB_PASSWORD` to the MySQL service's `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD`. Set `CRYO_DB_NAME` to the database that actually contains the CryoMatrix tables (the supplied SQL source creates `cryo_biobank`). The PHP connection also reads those `MYSQL*` names directly if Railway has exposed them to the app service. Do not commit credentials.
+
+Set `CRYO_SQL_DEVELOPER` to the SQL workbench login name and `CRYO_SQL_PASSWORD` to its Basic Auth password. The container enables Basic Auth on `sql.php`; normal workspace CRUD continues through `api.php`. For a dedicated SQL database user, set `CRYO_SQL_DB_USER` and `CRYO_SQL_DB_PASSWORD` to that account and grant it `SELECT`, `INSERT`, `UPDATE`, `DELETE`, and `EXECUTE` on the application database, without schema-administration privileges. If these two values are unset, the workbench uses the app's `CRYO_DB_*` database credentials.
+
+Import the tables, views, triggers, routines, and seed records into the configured database before using the app. The supplied SQL source drops and recreates `cryo_biobank`; do not run it unchanged against a populated database. The Schema explorer lists objects visible to the SQL account in the configured database. If it is empty, confirm that `CRYO_DB_NAME` names the imported database and the account has `SELECT` visibility. The Railway label reads **MySQL · Railway**; local XAMPP continues to read **MariaDB · XAMPP** by default.

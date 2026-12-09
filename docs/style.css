@@ -1221,6 +1221,35 @@ dialog::backdrop {
   border-radius: 6px;
   padding: 8px 10px;
 }
+.lab-auth {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+.lab-auth p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.lab-auth label {
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.lab-auth input {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.lab-auth-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
 #lab-objects {
   padding: 0 15px 16px;
   max-height: 520px;

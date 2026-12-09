@@ -184,7 +184,9 @@ function shell() {
     "<div><b>" +
     (LIVE ? "MySQL workspace" : "Local demo") +
     "</b><small>" +
-    (LIVE ? "XAMPP connection" : "Saved in this browser") +
+    (LIVE
+      ? window.CRYO_CONFIG?.engineLabel || "XAMPP connection"
+      : "Saved in this browser") +
     "</small></div></div>";
   $("#topbar").innerHTML =
     '<div class="crumb">' +

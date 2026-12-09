@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// A developer identity and a separate, database-scoped SQL account are configured
-// by the local lab owner. The operational API's credentials are never used here.
+require_once __DIR__.'/database.php';
+// The signed-in developer uses dedicated database credentials when configured.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -11,10 +11,9 @@ function fail(int $status, string $message): void {
     echo json_encode(['error'=>$message]);
     exit;
 }
-$user = getenv('CRYO_DB_USER');
 $developer = getenv('CRYO_SQL_DEVELOPER');
-if (!$user || !$developer  || !hash_equals($developer, $_SERVER['REMOTE_USER'] ?? '')) {
-    fail(403, 'MariaDB workbench access requires the local developer account configured in xampp/README.md.');
+if (!$developer || !isset($_SERVER['PHP_AUTH_USER']) || !hash_equals($developer, $_SERVER['PHP_AUTH_USER'])) {
+    fail(401, 'Sign in with the configured SQL workbench account.');
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_CRYO_REQUEST'] ?? '') !== 'sql'
     || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) {
@@ -23,16 +22,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_CRYO_REQU
 $body = json_decode(file_get_contents('php://input'),true);
 if (!is_array($body)) fail(400, 'Invalid query request.');
 try {
-    $db = new PDO(getenv('CRYO_DSN') ?: 'mysql:host=localhost;dbname=cryo_biobank;charset=utf8mb4',
-        $user, getenv('CRYO_DB_PASSWORD') ?: '', [
+    $config = cryoDatabaseConfig(true);
+    $db = new PDO($config['dsn'], $config['user'], $config['password'], [
             PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES=>false,
             PDO::MYSQL_ATTR_MULTI_STATEMENTS=>false,
             PDO::MYSQL_ATTR_USE_BUFFERED_QUERY=>false,
             PDO::MYSQL_ATTR_LOCAL_INFILE=>false
         ]);
-} catch (PDOException $e) {
-    fail(503, 'Check the SQL workbench database credentials in the local Apache configuration.');
+} catch (PDOException|RuntimeException $e) {
+    fail(503, 'Check the SQL workbench database connection settings.');
 }
 try {
     try { $db->exec('SET SESSION max_execution_time=5000'); } catch (Throwable $ignored) {}

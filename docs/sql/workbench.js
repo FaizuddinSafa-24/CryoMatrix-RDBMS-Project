@@ -33,10 +33,22 @@ const sqlLab = (() => {
     loading = null;
   let schemaFilter = "",
     schemaError = "",
+    loginError = "",
+    nativeCredentials = null,
     pendingRequest = null,
     confirmedReset = false;
   const sandbox = () => !window.CRYO_CONFIG?.api;
   const sqlBase = () => (sandbox() ? "sql/" : "../docs/sql/");
+  const engineLabel = () =>
+    window.CRYO_CONFIG?.engineLabel || "MariaDB · XAMPP";
+  function authorization() {
+    const bytes = new TextEncoder().encode(
+      nativeCredentials.username + ":" + nativeCredentials.password,
+    );
+    let binary = "";
+    bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+    return "Basic " + btoa(binary);
+  }
   function script(src) {
     return new Promise((resolve, reject) => {
       const tag = document.createElement("script");
@@ -155,13 +167,22 @@ const sqlLab = (() => {
   async function native(body) {
     const response = await fetch("./sql.php", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Cryo-Request": "sql" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Cryo-Request": "sql",
+        Authorization: authorization(),
+      },
       body: JSON.stringify(body),
       cache: "no-store",
     });
+    if (response.status === 401) {
+      const error = new Error("Sign in to use the SQL workbench.");
+      error.status = 401;
+      throw error;
+    }
     const payload = await response.json();
     if (!response.ok)
-      throw new Error(payload.error || "MariaDB connection failed.");
+      throw new Error(payload.error || "MySQL connection failed.");
     return payload;
   }
   async function openDatabase() {
@@ -214,12 +235,12 @@ const sqlLab = (() => {
         "SQL workbench",
         local
           ? "Write SQL against a practice copy of the team’s database. Changes last for this tab’s SQL session."
-          : "Run a statement against the local cryo_biobank database using the configured developer account.",
+          : "Sign in to browse the schema and run SQL against the configured MySQL database.",
       ) +
       '<div class="lab-grid"><aside class="panel lab-explorer">' +
       sectionHead(
         "Schema explorer",
-        local ? "SQLite practice copy" : "MariaDB · XAMPP",
+        local ? "SQLite practice copy" : engineLabel(),
       ) +
       '<input id="lab-filter" aria-label="Filter schema objects" placeholder="Filter objects…" value="' +
       esc(schemaFilter) +
@@ -284,14 +305,40 @@ const sqlLab = (() => {
   function objects() {
     const dst = $("#lab-objects");
     if (!dst) return;
+    if (!sandbox() && !nativeCredentials) {
+      dst.innerHTML =
+        '<form id="lab-auth-form" class="lab-auth">' +
+        '<p>Sign in to browse and run SQL against the Railway database.</p>' +
+        (loginError
+          ? '<p class="lab-error" role="alert">' + esc(loginError) + "</p>"
+          : "") +
+        '<label for="lab-auth-user">SQL workbench user</label>' +
+        '<input id="lab-auth-user" name="username" autocomplete="username" required>' +
+        '<label for="lab-auth-password">Password</label>' +
+        '<input id="lab-auth-password" name="password" type="password" autocomplete="current-password" required>' +
+        '<button class="btn primary" type="submit">Sign in</button></form>';
+      return;
+    }
     if (schemaError) {
       dst.innerHTML = '<p class="lab-error">' + esc(schemaError) + "</p>";
       return;
     }
+    const emptyMessage = busy
+      ? "Loading schema…"
+      : schemaFilter
+        ? "No objects match the filter."
+        : sandbox()
+          ? "No objects found in the practice database."
+          : "No objects visible. Check the selected database and account privileges.";
     const list = catalog.filter((o) =>
       o.name.toLowerCase().includes(schemaFilter.toLowerCase()),
     );
     dst.innerHTML =
+      (!sandbox()
+        ? '<div class="lab-auth-session">Signed in as ' +
+          esc(nativeCredentials.username) +
+          '<button id="lab-signout" class="btn">Sign out</button></div>'
+        : "") +
       ["table", "view", "trigger", "procedure", "function"]
         .map((kind) => {
           const group = list.filter((o) => o.kind === kind);
@@ -320,9 +367,7 @@ const sqlLab = (() => {
           );
         })
         .join("") ||
-      '<p class="empty">' +
-        (busy ? "Loading schema…" : "No matching objects.") +
-        "</p>";
+      '<p class="empty">' + emptyMessage + "</p>";
   }
   function output() {
     if (!$("#lab-output")) return;
@@ -366,6 +411,11 @@ const sqlLab = (() => {
     objects();
     output();
     if (busy || catalog.length) return;
+    if (!sandbox() && !nativeCredentials) {
+      status = "Sign in to browse the schema and run SQL.";
+      output();
+      return;
+    }
     busy = true;
     status = "Connecting to the database…";
     output();
@@ -375,8 +425,14 @@ const sqlLab = (() => {
       schemaError = "";
       status = "";
     } catch (e) {
-      schemaError = e.message;
-      status = "";
+      if (e.status === 401) {
+        nativeCredentials = null;
+        loginError = "Sign-in failed. Check the workbench username and password.";
+        schemaError = "";
+        status = "";
+      } else {
+        schemaError = e.message;
+      }
     } finally {
       busy = false;
       objects();
@@ -385,6 +441,11 @@ const sqlLab = (() => {
   }
   async function run() {
     if (busy) return;
+    if (!sandbox() && !nativeCredentials) {
+      status = "Sign in to run SQL.";
+      output();
+      return;
+    }
     const el = $("#lab-query");
     draft = el.value;
     const sql = (
@@ -420,15 +481,34 @@ const sqlLab = (() => {
         Math.round(performance.now() - start) +
         " ms";
     } catch (e) {
-      result = { error: e.message };
-      status = "";
-      if (sandbox() && !worker) catalog = [];
+      if (e.status === 401) {
+        nativeCredentials = null;
+        loginError = "Sign-in failed. Check the workbench username and password.";
+        result = null;
+        status = "";
+      } else {
+        result = { error: e.message };
+        status = "";
+        if (sandbox() && !worker) catalog = [];
+      }
     } finally {
       busy = false;
       objects();
       output();
     }
   }
+  document.addEventListener("submit", async (e) => {
+    if (e.target.id !== "lab-auth-form") return;
+    e.preventDefault();
+    const form = e.target;
+    nativeCredentials = {
+      username: form.elements.username.value,
+      password: form.elements.password.value,
+    };
+    loginError = "";
+    catalog = [];
+    await mount();
+  });
   document.addEventListener("input", (e) => {
     if (e.target.id === "lab-query") draft = e.target.value;
     if (e.target.id === "lab-filter") {
@@ -446,6 +526,17 @@ const sqlLab = (() => {
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.id === "lab-signout") {
+      nativeCredentials = null;
+      loginError = "";
+      schemaError = "";
+      catalog = [];
+      result = null;
+      status = "Sign in to browse the schema and run SQL.";
+      objects();
+      output();
+      return;
+    }
     if (b.id === "lab-run") return run();
     if (b.id === "lab-stop")
       return stop(

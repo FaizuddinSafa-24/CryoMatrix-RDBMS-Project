@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/database.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -136,9 +137,8 @@ try {
         http_response_code(403); rejectRequest('Configure Apache authentication and sign in with a researcher account.');
     }
     $actor=(int)$match[1];
-    $user=getenv('CRYO_DB_USER');
-    if (!$user) {http_response_code(503);rejectRequest('Configure the XAMPP database connection.');}
-    $db=new PDO(getenv('CRYO_DSN')?:'mysql:host=127.0.0.1;dbname=cryo_biobank;charset=utf8mb4',$user,getenv('CRYO_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+    $config=cryoDatabaseConfig();
+    $db=new PDO($config['dsn'],$config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
     if (!query($db,'SELECT researcher_id FROM RESEARCHER WHERE researcher_id=?',[$actor])->fetchColumn()){http_response_code(403);rejectRequest('This account has no researcher record.');}
     $method=$_SERVER['REQUEST_METHOD'];
     $message='';
