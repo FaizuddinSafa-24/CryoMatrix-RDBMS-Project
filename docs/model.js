@@ -35,7 +35,60 @@ const slotLabel = (s) =>
     : "Unassigned";
 function actions(v) {
   if (v.quality_status === "DISCARDED") return [];
-  return v.slot_id ? ["RETRIEVE", "TRANSFER"] : ["RETURN"];
+  return v.slot_id
+    ? ["RETRIEVE", "TRANSFER", "DISPOSE"]
+    : ["RETURN", "DISPOSE"];
+}
+const approvals = {
+  APPROVED: "Approved",
+  UNDER_REVIEW: "Under review",
+  SUSPENDED: "Suspended",
+  EXPIRED: "Expired",
+};
+const protocolUses = (d, id) =>
+  d.custody.filter((c) => Number(c.protocol_id) === Number(id)).length;
+function changeProtocol(d, p) {
+  const old =
+    p.op !== "protocol_create" &&
+    byId(d.protocols, "protocol_id", p.protocol_id);
+  requireValue(
+    p.op === "protocol_create" || old,
+    "This protocol no longer exists.",
+  );
+  if (p.op === "protocol_delete") {
+    requireValue(
+      !protocolUses(d, old.protocol_id),
+      "This protocol is referenced by custody records and cannot be deleted. Change its status instead.",
+    );
+    d.protocols = d.protocols.filter((r) => r !== old);
+    return old.protocol_code + " deleted.";
+  }
+  const code = String(p.protocol_code || "")
+    .trim()
+    .toUpperCase();
+  requireValue(
+    /^[A-Z0-9][A-Z0-9-]{0,29}$/.test(code),
+    "Use 1–30 letters, numbers or hyphens for the protocol code.",
+  );
+  requireValue(
+    Object.hasOwn(approvals, p.approval_status),
+    "Choose an approval status.",
+  );
+  requireValue(
+    !d.protocols.some((r) => r.protocol_code === code && r !== old),
+    "Another protocol already uses this code.",
+  );
+  if (old) {
+    old.protocol_code = code;
+    old.approval_status = p.approval_status;
+    return code + " updated.";
+  }
+  d.protocols.push({
+    protocol_id: nextId(d.protocols, "protocol_id"),
+    protocol_code: code,
+    approval_status: p.approval_status,
+  });
+  return code + " created.";
 }
 function clock() {
   const now = new Date();
@@ -109,6 +162,7 @@ function changeDemo(d, p) {
       ? "Excursion recorded. " + flagged + " viable vial(s) quarantined."
       : "Reading recorded within range.";
   }
+  if (String(p.op).startsWith("protocol_")) return changeProtocol(d, p);
   authorize(d, p);
   const target = byId(freeSlots(d), "slot_id", p.slot_id);
   if (p.op === "register") {
@@ -192,6 +246,19 @@ function changeDemo(d, p) {
     );
     v.freeze_thaw_count++;
     place(d, v, null);
+  } else if (p.action === "DISPOSE") {
+    const last = d.custody
+      .filter((c) => c.specimen_id === v.specimen_id)
+      .sort(
+        (a, b) =>
+          b.logged_at.localeCompare(a.logged_at) || b.custody_id - a.custody_id,
+      )[0];
+    const where = source || byId(d.slots, "slot_id", last?.slot_id);
+    requireValue(where, "No previous location is recorded for this vial.");
+    v.quality_status = "DISCARDED";
+    place(d, v, null);
+    logEvent(d, p, v, where, "DISPOSE");
+    return "Disposal recorded for " + v.vial_barcode + ".";
   } else {
     requireValue(target, "Choose an available destination.");
     place(d, v, target);
