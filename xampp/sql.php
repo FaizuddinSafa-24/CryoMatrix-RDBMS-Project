@@ -35,7 +35,7 @@ try {
     fail(503, 'Check the SQL workbench database credentials in the local Apache configuration.');
 }
 try {
-    $db->exec('SET SESSION max_statement_time=5000');
+    try { $db->exec('SET SESSION max_execution_time=5000'); } catch (Throwable $ignored) {}
     if (($body['op'] ?? '') === 'schema') {
         $schema = $db->query("SELECT TABLE_NAME AS name, IF(TABLE_TYPE='VIEW','view','table') AS kind
             FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
