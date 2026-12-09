@@ -8,7 +8,7 @@
 --   Part 3: Stored procedures + temperature-excursion trigger
 --
 -- Import this one file in phpMyAdmin (Import tab) or run:
---   mysql -u root -p < Group02_CSE311L_cryo_biobank.sql
+--   mysql -u root -p < Group02_Sec04_CSE311L_Cryo_Matrix.sql
 -- Tested on MariaDB (the engine XAMPP ships); loads with no errors.
 -- =====================================================================
 

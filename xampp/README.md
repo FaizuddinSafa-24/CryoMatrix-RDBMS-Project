@@ -9,6 +9,7 @@ The public demo is immediately usable from `docs/index.html`. For the MySQL demo
    ```sql
    CREATE USER 'cryo_ui'@'localhost' IDENTIFIED BY 'replace-with-local-password';
    GRANT SELECT, INSERT, EXECUTE ON cryo_biobank.* TO 'cryo_ui'@'localhost';
+   GRANT UPDATE, DELETE ON cryo_biobank.CLINICAL_PROTOCOL TO 'cryo_ui'@'localhost';
    ```
 
 4. From a Windows command prompt, create the Apache password file outside the web root and enter a password when prompted.
@@ -42,6 +43,8 @@ The public demo is immediately usable from `docs/index.html`. For the MySQL demo
 
 - The database enforces unique barcodes and single-vial slots. New registrations insert the specimen, matching subtype, and initial deposit in one transaction. A reference vial links a new sample to an existing donor server-side without sending donor IDs to the browser.
 - Custody changes lock the specimen, validate its current location and allowed transition, and call `sp_log_custody`. The existing triggers enforce clearance, protocol approval, and freeze-thaw updates. A discarded vial has no available custody actions.
+- **Clinical protocols** is a full CRUD screen on `CLINICAL_PROTOCOL`: *New protocol* runs `INSERT`, *Edit* runs `UPDATE` (code and approval status), and *Delete* runs `DELETE`. A protocol referenced by `CUSTODY_LOG` cannot be deleted (the API checks first and the `fk_custody_protocol` foreign key is `ON DELETE RESTRICT`); change its status to Suspended or Expired instead. These are the only `UPDATE`/`DELETE` privileges the `cryo_ui` account needs.
+- **Dispose** is a custody action available for any vial that is not already discarded. It calls `sp_log_custody` with `DISPOSE`; `trg_custody_after_insert` then sets the vial to `DISCARDED` and frees its slot. The vial row is kept (soft delete) so the append-only custody history stays complete.
 - Inserting a thermal record runs `trg_temperature_excursion`. Previously quarantined and compromised specimens keep their existing quality. A later in-range reading does not release a vial from quarantine.
 - The demonstration is intended for academic sample records on a local XAMPP installation. The static Pages version uses independent browser storage.
 

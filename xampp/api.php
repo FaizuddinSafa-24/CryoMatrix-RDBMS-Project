@@ -35,10 +35,43 @@ function snapshot(PDO $db, int $actor): array {
     $db->commit();
     return $state;
 }
+// CLINICAL_PROTOCOL create / update / delete (direct DML on one table).
+function changeProtocol(PDO $db,array $p,string $op): string {
+    $statuses=['APPROVED','UNDER_REVIEW','SUSPENDED','EXPIRED'];
+    if ($op!=='protocol_create') {
+        $id=(int)($p['protocol_id']??0);
+        $old=query($db,'SELECT * FROM CLINICAL_PROTOCOL WHERE protocol_id=? FOR UPDATE',[$id])->fetch();
+        if (!$old) rejectRequest('This protocol no longer exists. Refresh the workspace.');
+    }
+    if ($op==='protocol_delete') {
+        if ((int)query($db,'SELECT COUNT(*) FROM CUSTODY_LOG WHERE protocol_id=?',[$id])->fetchColumn()>0)
+            rejectRequest('This protocol is referenced by custody records and cannot be deleted. Change its status instead.');
+        query($db,'DELETE FROM CLINICAL_PROTOCOL WHERE protocol_id=?',[$id]);
+        return $old['protocol_code'].' deleted.';
+    }
+    $code=strtoupper(trim((string)($p['protocol_code']??'')));
+    if (!preg_match('/^[A-Z0-9][A-Z0-9-]{0,29}$/D',$code)) rejectRequest('Use 1–30 letters, numbers or hyphens for the protocol code.');
+    $status=$p['approval_status']??'';
+    if (!in_array($status,$statuses,true)) rejectRequest('Choose an approval status.');
+    if (query($db,'SELECT COUNT(*) FROM CLINICAL_PROTOCOL WHERE protocol_code=? AND protocol_id<>?',[$code,$id??0])->fetchColumn()>0)
+        rejectRequest('Another protocol already uses this code.');
+    if ($op==='protocol_create') {
+        query($db,'INSERT INTO CLINICAL_PROTOCOL (protocol_code,approval_status) VALUES (?,?)',[$code,$status]);
+        return $code.' created.';
+    }
+    query($db,'UPDATE CLINICAL_PROTOCOL SET protocol_code=?, approval_status=? WHERE protocol_id=?',[$code,$status,$id]);
+    return $code.' updated.';
+}
 function applyChange(PDO $db,array $p,int $actor): string {
     $db->beginTransaction();
     if (query($db,'SELECT clearance_status FROM RESEARCHER WHERE researcher_id=? FOR UPDATE',[$actor])->fetchColumn()!=='CLEARED') rejectRequest('This researcher does not hold clearance.');
-    if (($p['op']??'')==='temperature') {
+    $op=$p['op']??'';
+    if (in_array($op,['protocol_create','protocol_update','protocol_delete'],true)) {
+        $message=changeProtocol($db,$p,$op);
+        $db->commit();
+        return $message;
+    }
+    if ($op==='temperature') {
         $dw=query($db,'SELECT * FROM DEWAR WHERE dewar_id=? FOR UPDATE',[$p['dewar_id']??0])->fetch();
         $temp=$p['temperature']??null;
         if (!$dw || !is_numeric($temp) || $temp < -273.15 || $temp > 9999.99) rejectRequest('Choose a dewar and enter a valid temperature.');
@@ -78,9 +111,15 @@ function applyChange(PDO $db,array $p,int $actor): string {
             $v=query($db,'SELECT * FROM SPECIMEN WHERE specimen_id=? FOR UPDATE',[$id])->fetch();
             $action=$p['action']??'';
             if (!$v || $v['quality_status']==='DISCARDED' || (int)$v['slot_id']!==(int)($p['source']??0)) rejectRequest('The vial state changed. Refresh the workspace.');
-            $allowed=$v['slot_id']===null?['RETURN']:['RETRIEVE','TRANSFER'];
+            $allowed=$v['slot_id']===null?['RETURN','DISPOSE']:['RETRIEVE','TRANSFER','DISPOSE'];
             if (!in_array($action,$allowed,true)) rejectRequest('Choose an action available for this vial.');
             if ($action==='RETRIEVE') $target=$v['slot_id'];
+            elseif ($action==='DISPOSE') {
+                // The log records where the vial was last held; a checked-out
+                // vial uses the slot of its most recent custody event.
+                $target=$v['slot_id'] ?? query($db,'SELECT slot_id FROM CUSTODY_LOG WHERE specimen_id=? ORDER BY logged_at DESC, custody_id DESC LIMIT 1',[$id])->fetchColumn();
+                if (!$target) rejectRequest('No previous location is recorded for this vial.');
+            }
             elseif ((int)$target===(int)$v['slot_id']) rejectRequest('Choose a different destination.');
             $message='Custody event recorded for '.$v['vial_barcode'].'.';
         } else rejectRequest('Unknown operation.');

@@ -54,6 +54,7 @@ const pages = {
   custody: ["Chain of custody", "trail"],
   telemetry: ["Thermal telemetry", "pulse"],
   consent: ["Consent view", "shield"],
+  protocols: ["Clinical protocols", "book"],
   sql: ["SQL workbench", "code"],
 };
 const dq = (id) => "Dewar " + String(id).padStart(2, "0");
@@ -174,6 +175,7 @@ function shell() {
       "custody",
       "telemetry",
       "consent",
+      "protocols",
     ]) +
     '<div class="group-label">DEVELOPER</div>' +
     navLinks(["sql"]) +
@@ -730,6 +732,87 @@ function telemetry() {
     "</section>"
   );
 }
+function protocolsPage() {
+  return (
+    pageIntro(
+      "Clinical protocols",
+      "Create, edit, and delete the protocols that authorise custody actions.",
+      button("New protocol", "protocol-new", "plus", "btn primary"),
+    ) +
+    '<section class="panel">' +
+    sectionHead(
+      "CLINICAL_PROTOCOL",
+      data.protocols.length +
+        " protocols · only approved protocols can be used for custody actions",
+    ) +
+    table(
+      ["ID", "Protocol code", "Approval status", "Custody records", "Actions"],
+      data.protocols.map((p) => {
+        const uses = protocolUses(data, p.protocol_id);
+        return row([
+          p.protocol_id,
+          '<span class="mono">' + esc(p.protocol_code) + "</span>",
+          badge(p.approval_status),
+          uses,
+          '<div class="row-actions"><button type="button" class="btn" data-protocol-edit="' +
+            p.protocol_id +
+            '">Edit</button><button type="button" class="btn danger" data-protocol-delete="' +
+            p.protocol_id +
+            '" ' +
+            (uses
+              ? 'disabled title="Referenced by custody records; change its status instead"'
+              : "") +
+            ">Delete</button></div>",
+        ]);
+      }),
+    ) +
+    "</section>"
+  );
+}
+function protocolForm(id) {
+  const p = id && protocol(id);
+  modal(
+    p ? "Edit protocol" : "New protocol",
+    p
+      ? "Update the code or approval status of protocol #" + p.protocol_id + "."
+      : "Add a protocol to CLINICAL_PROTOCOL.",
+    form(
+      hidden("op", p ? "protocol_update" : "protocol_create") +
+        (p ? hidden("protocol_id", p.protocol_id) : "") +
+        field(
+          "Protocol code",
+          input(
+            "protocol_code",
+            'maxlength="30" placeholder="IRB-2026-XXX-000" value="' +
+              esc(p ? p.protocol_code : "") +
+              '"',
+          ),
+        ) +
+        field(
+          "Approval status",
+          selectField(
+            "approval_status",
+            opts(approvals, p ? p.approval_status : "UNDER_REVIEW"),
+          ),
+        ),
+      p ? "Save changes" : "Create protocol",
+    ),
+  );
+}
+function protocolDelete(id) {
+  const p = protocol(id);
+  modal(
+    "Delete " + p.protocol_code + "?",
+    "This permanently removes the protocol from the database.",
+    form(
+      hidden("op", "protocol_delete") +
+        hidden("protocol_id", p.protocol_id) +
+        '<div class="notice">Protocols referenced by custody records cannot be deleted; the database keeps the audit trail intact.</div>',
+      "Delete protocol",
+    ),
+  );
+  $("#action-form [type=submit]").classList.add("danger", "solid");
+}
 const screens = {
   overview,
   specimens: registry,
@@ -737,6 +820,7 @@ const screens = {
   custody: ledger,
   telemetry,
   consent,
+  protocols: protocolsPage,
   sql: sqlLab.html,
 };
 function render() {
@@ -980,7 +1064,9 @@ function updateDestination() {
   $("#destination").innerHTML =
     value === "RETRIEVE"
       ? '<div class="notice">Check-out frees the current slot and adds one freeze-thaw cycle.</div>'
-      : field("Available destination", selectField("slot_id", availableOpts()));
+      : value === "DISPOSE"
+        ? '<div class="notice">Disposal marks the vial DISCARDED and frees its slot. This cannot be undone; the vial stays in the custody history.</div>'
+        : field("Available destination", selectField("slot_id", availableOpts()));
 }
 function subtypeField() {
   const type = $("[name=type]").value;
@@ -1109,6 +1195,10 @@ document.addEventListener("click", (e) => {
   if (item.dataset.quality) qualityJump = item.dataset.quality;
   if (item.dataset.vial) return showVial(Number(item.dataset.vial));
   if (item.dataset.custody) return custodyForm(Number(item.dataset.custody));
+  if (item.dataset.protocolEdit)
+    return protocolForm(Number(item.dataset.protocolEdit));
+  if (item.dataset.protocolDelete)
+    return protocolDelete(Number(item.dataset.protocolDelete));
   if (item.dataset.storage) {
     storageDewar = Number(item.dataset.storage);
     if (page === "storage") render();
@@ -1121,6 +1211,7 @@ document.addEventListener("click", (e) => {
   if (a === "search" || a === "choose-vial") searchVials(a);
   if (a === "register") register();
   if (a === "temperature") temperatureForm();
+  if (a === "protocol-new") protocolForm();
   if (a === "reset")
     modal(
       "Reset demo workspace?",
