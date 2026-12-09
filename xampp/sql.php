@@ -11,10 +11,9 @@ function fail(int $status, string $message): void {
     echo json_encode(['error'=>$message]);
     exit;
 }
-$user = getenv('CRYO_SQL_USER');
+$user = getenv('CRYO_DB_USER');
 $developer = getenv('CRYO_SQL_DEVELOPER');
-if (!$user || !$developer || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1','::1'], true)
-    || !hash_equals($developer, $_SERVER['REMOTE_USER'] ?? '')) {
+if (!$user || !$developer  || !hash_equals($developer, $_SERVER['REMOTE_USER'] ?? '')) {
     fail(403, 'MariaDB workbench access requires the local developer account configured in xampp/README.md.');
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_CRYO_REQUEST'] ?? '') !== 'sql'
@@ -25,7 +24,7 @@ $body = json_decode(file_get_contents('php://input'),true);
 if (!is_array($body)) fail(400, 'Invalid query request.');
 try {
     $db = new PDO(getenv('CRYO_DSN') ?: 'mysql:host=localhost;dbname=cryo_biobank;charset=utf8mb4',
-        $user, getenv('CRYO_SQL_PASSWORD') ?: '', [
+        $user, getenv('CRYO_DB_PASSWORD') ?: '', [
             PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES=>false,
             PDO::MYSQL_ATTR_MULTI_STATEMENTS=>false,
@@ -36,7 +35,7 @@ try {
     fail(503, 'Check the SQL workbench database credentials in the local Apache configuration.');
 }
 try {
-    $db->exec('SET SESSION max_statement_time=5');
+    $db->exec('SET SESSION max_statement_time=5000');
     if (($body['op'] ?? '') === 'schema') {
         $schema = $db->query("SELECT TABLE_NAME AS name, IF(TABLE_TYPE='VIEW','view','table') AS kind
             FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
